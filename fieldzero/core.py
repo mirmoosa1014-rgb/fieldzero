@@ -42,10 +42,23 @@ def fit(seeds,degree=2,ridge=0.):
     b=[sum(v[i]*target for v,target in zip(x,y)) for i in range(n)]
     return dict(schema=1,degree=degree,ridge=ridge,coefficients=solve(a,b),offset=mean(y),train_seeds=seeds,training_rows=len(rows),temperature_range=[min(r['temperature'] for r in rows),max(r['temperature'] for r in rows)])
 
+def validate_model(model):
+    if not isinstance(model,dict) or type(model.get('schema')) is not int or model['schema']!=1:
+        raise ValueError('unsupported calibration schema')
+    degree=model.get('degree');coefficients=model.get('coefficients')
+    if type(degree) is not int or degree not in (1,2):raise ValueError('invalid calibration degree')
+    if not isinstance(coefficients,(list,tuple)) or len(coefficients)!=degree+1:
+        raise ValueError('calibration coefficient count must match degree')
+    values=[*coefficients,model.get('offset')]
+    if not all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) for v in values):
+        raise ValueError('calibration coefficients and offset must be finite numbers')
+    return model
+
 def corrected(observed,temperature,model,policy):
     # Deliberately accepts no truth, reference, family, seed, or future observations.
     if policy not in POLICIES:raise ValueError('unknown policy')
     if not all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) for v in (observed,temperature)):raise ValueError('finite measurements required')
+    if policy!='raw':validate_model(model)
     correction=0 if policy=='raw' else model['offset'] if policy=='offset' else sum(c*x for c,x in zip(model['coefficients'],features(temperature,model['degree'])))
     return observed-correction
 
